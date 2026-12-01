@@ -47,8 +47,11 @@ export function HomePage() {
         <div className="flex flex-col gap-3">
           {!isSupabaseConfigured && (
             <p className="rounded-2xl bg-amber-50 px-4 py-2.5 text-xs text-amber-800 ring-1 ring-amber-200">
-              ยังไม่ได้เชื่อมต่อ Supabase / Gemini — กำลังใช้ <b>โหมดออฟไลน์</b> (ตอบได้เฉพาะข้อมูลพื้นฐาน)
-              ดูวิธีตั้งค่าใน README.md
+              ยังไม่ได้เชื่อมต่อ Supabase / Gemini — กำลังใช้ <b>โหมดออฟไลน์ในเครื่อง</b> (สามารถเข้าไป{' '}
+              <a href="#/dashboard" className="font-semibold underline">
+                อัปโหลดเอกสาร / สอนน้องลิ้นจี่
+              </a>{' '}
+              แล้วถามตอบแบบ Real-time ได้ทันที)
             </p>
           )}
           <div className="flex-1">
@@ -66,7 +69,17 @@ export function HomePage() {
 }
 
 function StatusPill({ chat }: { chat: ReturnType<typeof useMascotChat> }) {
-  const label = chat.listening ? 'กำลังฟัง…' : chat.busy ? 'กำลังคิด…' : chat.speaking ? 'กำลังพูด…' : '';
+  const label = chat.listening
+    ? 'กำลังฟัง…'
+    : chat.busy
+      ? chat.stage === 'searching'
+        ? 'กำลังค้นหาเอกสาร…'
+        : 'กำลังคิด…'
+      : chat.speaking
+        ? 'กำลังพูด…'
+        : chat.voiceMode && chat.standby
+          ? 'รอฟังคำว่า “น้องลิ้นจี่”'
+          : '';
   if (!label) return null;
   return (
     <div className="absolute right-4 top-4 z-10 rounded-full bg-lychee-600 px-3 py-1 text-xs font-medium text-white shadow-soft" role="status">

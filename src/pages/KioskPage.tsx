@@ -119,7 +119,13 @@ export function KioskPage() {
               <>
                 {lastUser && <p className="mb-2 text-sm text-lychee-700/70">คำถาม: {lastUser.text}</p>}
                 <p className="min-h-[5rem] whitespace-pre-wrap text-xl leading-relaxed sm:text-2xl">
-                  {chat.listening ? chat.interim || 'กำลังฟัง… พูดได้เลยค่ะ' : chat.busy ? 'น้องลิ้นจี่กำลังคิดนะคะ…' : last?.text}
+                  {chat.listening
+                    ? chat.interim || 'กำลังฟัง… พูดได้เลยค่ะ'
+                    : chat.busy
+                      ? chat.stage === 'searching'
+                        ? 'กำลังค้นหาข้อมูลโรงเรียนให้นะคะ…'
+                        : 'น้องลิ้นจี่กำลังคิดนะคะ…'
+                      : last?.text}
                 </p>
               </>
             ) : (

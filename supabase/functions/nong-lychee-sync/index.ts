@@ -1,26 +1,15 @@
 // POST /functions/v1/nong-lychee-sync   (เรียกจาก Google Apps Script)
 // Header: x-sync-secret: <ค่าเดียวกับ secret NONG_LYCHEE_SYNC_SECRET>
 // Body: { drive_file_id, file_name, category, content }  หรือ { drive_file_id, delete: true }
-// ไฟล์ยาวจะถูกแบ่งเป็นชิ้น (chunk) เก็บเป็นแถวละชิ้น โดยใช้ drive_file_id = "<fileId>#<index>"
-import { adminClient, corsHeaders, embedTexts, jsonResponse, secret } from '../_nong_lychee_shared/brain.ts';
-
-function chunkText(text: string, size = 1200, overlap = 150): string[] {
-  const clean = text.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
-  if (clean.length <= size) return clean ? [clean] : [];
-  const chunks: string[] = [];
-  let start = 0;
-  while (start < clean.length) {
-    let end = Math.min(start + size, clean.length);
-    if (end < clean.length) {
-      const brk = Math.max(clean.lastIndexOf('\n', end), clean.lastIndexOf(' ', end));
-      if (brk > start + size * 0.6) end = brk;
-    }
-    chunks.push(clean.slice(start, end).trim());
-    if (end >= clean.length) break;
-    start = end - overlap;
-  }
-  return chunks.filter(Boolean);
-}
+import {
+  adminClient,
+  chunkText,
+  corsHeaders,
+  embedTexts,
+  jsonResponse,
+  secret,
+  summarizeAndExtractQA,
+} from '../_nong_lychee_shared/brain.ts';
 
 function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -44,32 +33,61 @@ Deno.serve(async (req) => {
     const db = adminClient();
 
     if (body.delete) {
+      await db.from('documents').delete().eq('external_id', fileId);
       await db.from('knowledge').delete().like('drive_file_id', `${fileId}#%`);
       return jsonResponse({ ok: true, deleted: fileId });
     }
 
     const fileName = String(body.file_name ?? '').slice(0, 200) || 'ไม่ระบุชื่อ';
     const category = String(body.category ?? 'ทั่วไป').slice(0, 60);
-    const chunks = chunkText(String(body.content ?? ''));
+    const rawContent = String(body.content ?? '');
+    const chunks = chunkText(rawContent);
     if (chunks.length === 0) return jsonResponse({ error: 'empty content' }, 400);
 
-    // ใส่ชื่อไฟล์/หมวดนำหน้า เพื่อให้การค้นหาเข้าใจบริบทมากขึ้น
+    const { summary, qaPairs } = await summarizeAndExtractQA(fileName, category, rawContent);
+    const allChunks = [
+      ...chunks,
+      ...qaPairs.map((qa) => `[Q&A พูดคุย] ถาม: ${qa.question}\nตอบ: ${qa.answer}`),
+    ];
+
+    const now = new Date().toISOString();
+    const { data: docRow, error: docErr } = await db
+      .from('documents')
+      .upsert(
+        {
+          source_type: 'DRIVE',
+          external_id: fileId,
+          file_name: fileName,
+          mime_type: 'text/plain',
+          file_size: rawContent.length,
+          category,
+          summary,
+          chunk_count: allChunks.length,
+          status: 'READY',
+          updated_at: now,
+        },
+        { onConflict: 'external_id' },
+      )
+      .select('id')
+      .single();
+    if (docErr) throw docErr;
+
     const vectors = await embedTexts(
-      chunks.map((c) => `${category} - ${fileName}\n${c}`),
+      allChunks.map((c) => `${category} - ${fileName}\n${c}`),
       'RETRIEVAL_DOCUMENT',
     );
-    const rows = chunks.map((content, i) => ({
+    const rows = allChunks.map((content, i) => ({
       drive_file_id: `${fileId}#${i}`,
+      document_id: docRow.id,
       file_name: fileName,
       category,
       content,
-      embedding: vectors[i] as unknown as string, // supabase-js ส่ง array เป็น JSON ให้ pgvector แปลงเอง
-      updated_at: new Date().toISOString(),
+      embedding: vectors[i] as unknown as string,
+      updated_at: now,
     }));
     const { error } = await db.from('knowledge').upsert(rows, { onConflict: 'drive_file_id' });
     if (error) throw error;
 
-    // ลบชิ้นเก่าที่เกินมา (กรณีไฟล์สั้นลง)
     const { data: existing } = await db
       .from('knowledge')
       .select('drive_file_id')
@@ -78,7 +96,7 @@ Deno.serve(async (req) => {
     const stale = (existing ?? []).map((r) => r.drive_file_id as string).filter((id) => !keep.has(id));
     if (stale.length) await db.from('knowledge').delete().in('drive_file_id', stale);
 
-    return jsonResponse({ ok: true, chunks: rows.length });
+    return jsonResponse({ ok: true, document_id: docRow.id, chunks: rows.length });
   } catch (e) {
     console.error(e);
     return jsonResponse({ error: 'internal error' }, 500);

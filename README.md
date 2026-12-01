@@ -39,17 +39,18 @@ npm test                  # ทดสอบตัวแยกคำสั่ง�
 
 | ส่วน | ของน้องลิ้นจี่ | เว็บโรงเรียน |
 |---|---|---|
-| ตาราง | schema `nong_lychee` (`knowledge`, `chat_analytics`, `admins`, view `executive_top_topics`) | schema `public` (ไม่แตะ) |
+| ตาราง | schema `nong_lychee` (`documents`, `knowledge`, `chat_analytics`, `admins`, view `executive_top_topics`) | schema `public` (ไม่แตะ) |
 | ผู้ดูแลแดชบอร์ด | ตาราง `nong_lychee.admins` (ของเราเอง) | `public.admin_users` (ไม่แตะ ไม่อ่าน) |
-| Edge Functions | `nong-lychee-chat`, `nong-lychee-sync`, `nong-lychee-line` | — |
+| Edge Functions | `nong-lychee-chat`, `nong-lychee-knowledge`, `nong-lychee-sync`, `nong-lychee-line` | — |
+| Access File แยก | [`src/lib/nongLycheeAccess.ts`](./src/lib/nongLycheeAccess.ts) และ [`supabase/nong-lychee/access_setup.sql`](./supabase/nong-lychee/access_setup.sql) | — |
 | Secrets | ขึ้นต้น `NONG_LYCHEE_` | — |
-| สิทธิ์ผู้เยี่ยมชม (anon) | **ไม่มีสิทธิ์ใน schema นี้เลย** คุยผ่าน Edge Function เท่านั้น | ตามเดิม |
+| สิทธิ์ผู้เยี่ยมชม (anon) | **ไม่มีสิทธิ์ใน schema นี้เลย** คุย/โหลดแพ็กออฟไลน์ผ่าน Edge Function เท่านั้น | ตามเดิม |
 
-โฟลเดอร์ [`supabase/nong-lychee/`](./supabase/nong-lychee) เก็บ SQL ของน้องลิ้นจี่ทั้งหมด: `schema.sql` (ติดตั้ง รันซ้ำได้), `checks.sql` (ตรวจการแยก), `uninstall.sql` (ถอนออกโดยไม่กระทบเว็บโรงเรียน)
+โฟลเดอร์ [`supabase/nong-lychee/`](./supabase/nong-lychee) เก็บ SQL ของน้องลิ้นจี่ทั้งหมด: `schema.sql` (ติดตั้งครบทุกตาราง + Realtime, รันซ้ำได้), `access_setup.sql` (อัปเกรดเฉพาะส่วนอัปโหลดเอกสาร & Real-time), `checks.sql` (ตรวจการแยก), `uninstall.sql` (ถอนออกโดยไม่กระทบเว็บโรงเรียน)
 
 **ขั้นตอน**
 
-1. เปิด Supabase Dashboard ของโปรเจกต์โรงเรียน → **SQL Editor** → วางไฟล์ [`supabase/nong-lychee/schema.sql`](./supabase/nong-lychee/schema.sql) ทั้งไฟล์ → **Run**
+1. เปิด Supabase Dashboard ของโปรเจกต์โรงเรียน → **SQL Editor** → วางไฟล์ [`supabase/nong-lychee/schema.sql`](./supabase/nong-lychee/schema.sql) ทั้งไฟล์ → **Run** (หากรันเวอร์ชันเก่าไว้แล้ว รัน [`access_setup.sql`](./supabase/nong-lychee/access_setup.sql) เพิ่มได้ทันที)
 2. **Project Settings → Data API → Exposed schemas** → เพิ่ม `nong_lychee` *ต่อท้ายรายการเดิม* (ห้ามลบของเดิม) → Save
 3. **Authentication → Users → Add user** สร้างบัญชีผู้บริหาร แล้วเพิ่มเป็นผู้ดูแลแดชบอร์ด (แก้อีเมล):
    ```sql
@@ -57,7 +58,7 @@ npm test                  # ทดสอบตัวแยกคำสั่ง�
    select id, 'ผู้อำนวยการ' from auth.users where email = 'director@example.com'
    on conflict (user_id) do nothing;
    ```
-   ผู้ใช้ที่ล็อกอินได้แต่ไม่อยู่ใน `nong_lychee.admins` จะ **อ่านสถิติไม่ได้** (RLS ตรวจ `nong_lychee.is_admin()`)
+   ผู้ใช้ที่ล็อกอินได้แต่ไม่อยู่ใน `nong_lychee.admins` จะ **อ่านสถิติ/อัปโหลดเอกสารไม่ได้** (RLS ตรวจ `nong_lychee.is_admin()`)
 4. รัน [`supabase/nong-lychee/checks.sql`](./supabase/nong-lychee/checks.sql) เพื่อยืนยันว่า anon ไม่มีสิทธิ์ และไม่มีอะไรหลุดไป `public`
 5. ติดตั้ง [Supabase CLI](https://supabase.com/docs/guides/cli) แล้ว Deploy **เฉพาะ function ของน้องลิ้นจี่** (ระบุชื่อทุกครั้ง):
 
@@ -68,6 +69,7 @@ supabase secrets set NONG_LYCHEE_GEMINI_API_KEY=xxxx NONG_LYCHEE_SYNC_SECRET=ต
 # (ไม่บังคับ) NONG_LYCHEE_GEMINI_MODEL=gemini-2.5-flash  NONG_LYCHEE_GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 
 supabase functions deploy nong-lychee-chat
+supabase functions deploy nong-lychee-knowledge
 supabase functions deploy nong-lychee-sync --no-verify-jwt
 supabase functions deploy nong-lychee-line --no-verify-jwt   # ถ้าใช้ LINE
 ```
@@ -110,6 +112,14 @@ supabase functions deploy nong-lychee-line --no-verify-jwt   # ถ้าใช�
 - ใช้ได้เฉพาะ **Chrome / Edge** บน `localhost` หรือ HTTPS, ต้องอนุญาตไมโครโฟน และต้องออนไลน์ (Chrome ส่งเสียงไปประมวลผลที่เซิร์ฟเวอร์ของ Google) บนมือถือบางเครื่องอาจมีเสียง “ติ๊ง” ทุกครั้งที่เริ่มฟังใหม่
 - ตัวแยกคำสั่งอยู่ที่ [`src/lib/voiceCommands.ts`](./src/lib/voiceCommands.ts) (มีชุดทดสอบ `npm test`) เพิ่ม/แก้คำสั่งได้ที่ตาราง `RULES`
 
+## อัปโหลดเอกสาร เทรนการพูดคุย Real-time และโหมด Offline
+
+- **อัปโหลดเอกสารโรงเรียน:** ไปที่ `#/dashboard` → แท็บ **อัปโหลดเอกสาร & สอนพูดคุย** รองรับ `.pdf`, `.docx`, `.txt`, `.md`, `.csv`, `.json`, `.html` และรูปภาพประกาศ `.png/.jpg` (เมื่อเชื่อมต่อ `nong-lychee-knowledge` ระบบจะอ่านข้อความ สรุป และแตกเป็นคู่คำถาม-ตอบที่เป็นกันเองให้อัตโนมัติ ส่วนโหมดออฟไลน์จะจัดเก็บลง IndexedDB เพื่อใช้ตอบทันที)
+- **สอนจากประวัติสนทนา Real-time:** แท็บ **ภาพรวม Real-time** รับเหตุการณ์สดจาก `supabase_realtime` (`nong_lychee.chat_analytics`, `nong_lychee.documents`) และ `BroadcastChannel` ข้ามแท็บในเครื่อง พร้อมปุ่ม **สอนน้อง** เพื่อบันทึกคำถาม-ตอบที่พบบ่อยเป็นองค์ความรู้ใหม่
+- **โหลดแบบ Offline & Access File แยก:**
+  - ปุ่มโหลดคลังออฟไลน์บน Header หรือแท็บ **โหลด Offline & Access File** จะซิงก์ความรู้ผ่าน `nong-lychee-chat` (`offline_pack`) เก็บลง IndexedDB และแคชไฟล์แอปผ่าน Service Worker ([`public/sw.js`](./public/sw.js))
+  - ส่งออก / นำเข้า **Access Pack (`.json`)** เพื่อถ่ายโอนชุดความรู้ระหว่างเครื่องโดยไม่ต้องใช้อินเทอร์เน็ต
+
 ## ซิงก์ความรู้จาก Google Drive (RAG)
 
 1. สร้างโฟลเดอร์ใน Drive เช่น `ความรู้น้องลิ้นจี่/` และโฟลเดอร์ย่อยตามหมวด: `วิชาการ`, `กิจกรรม`, `บุคลากร`, `รับสมัครนักเรียน` (ชื่อโฟลเดอร์ย่อย = `category`)
@@ -117,7 +127,7 @@ supabase functions deploy nong-lychee-line --no-verify-jwt   # ถ้าใช�
 3. สร้างโปรเจกต์ Apps Script แล้ววางโค้ดจาก [`google-apps-script/Code.gs`](./google-apps-script/Code.gs) ตั้ง Script properties (`FOLDER_ID`, `SYNC_URL` = `…/functions/v1/nong-lychee-sync`, `SYNC_SECRET` = ค่าเดียวกับ `NONG_LYCHEE_SYNC_SECRET`) และเปิด Drive API (Advanced Service)
 4. รัน `setupTrigger()` หนึ่งครั้ง → ซิงก์ทุกชั่วโมง (หรือรัน `syncAll()` ทันที)
 
-Edge Function `nong-lychee-sync` แบ่งไฟล์เป็นชิ้นละ ~1,200 ตัวอักษร สร้าง embedding แล้ว upsert ลง `nong_lychee.knowledge` (`drive_file_id = <fileId>#<n>`)
+Edge Function `nong-lychee-sync` แบ่งไฟล์เป็นชิ้นละ ~1,200 ตัวอักษร สร้าง embedding แล้ว upsert ลง `nong_lychee.documents` + `nong_lychee.knowledge` (`drive_file_id = <fileId>#<n>`)
 > ตาราง `nong_lychee.knowledge` เปิดให้เฉพาะ Edge Function อ่าน (ผู้เยี่ยมชมอ่านตรงไม่ได้) แต่เนื้อหาจะถูกนำไปตอบทุกคนที่ถามน้องลิ้นจี่ — **อย่าวางเอกสารที่มีข้อมูลส่วนบุคคลหรือข้อมูลลับ** ลงในโฟลเดอร์ซิงก์
 
 ## LINE Messaging API
@@ -167,20 +177,21 @@ Vercel → Import Project → Framework: Vite (อ่าน `vercel.json` อั
 ## โครงสร้างโปรเจกต์
 
 ```
-supabase/nong-lychee/        schema.sql (schema nong_lychee) · checks.sql · uninstall.sql — แยกจากฐานข้อมูลเว็บโรงเรียน
-supabase/functions/          nong-lychee-chat · nong-lychee-sync · nong-lychee-line · _nong_lychee_shared/brain.ts (RAG + Gemini)
+supabase/nong-lychee/        schema.sql · access_setup.sql · checks.sql · uninstall.sql — แยกจากฐานข้อมูลเว็บโรงเรียน
+supabase/functions/          nong-lychee-chat · nong-lychee-knowledge · nong-lychee-sync · nong-lychee-line · _nong_lychee_shared/brain.ts
 google-apps-script/Code.gs   ซิงก์ Drive → Supabase
 scripts/create-richmenu.mjs  LINE Rich Menu
+public/                      logo-hadket-2026.png · favicon.svg · sw.js (Offline Service Worker)
 src/components/              Mascot3D (Procedural), ExternalModel (.glb/.vrm), MascotStage, ChatPanel, Header
-src/hooks/useMascotChat.ts   แชท + เสียง (push-to-talk และโหมดสั่งงานด้วยเสียง)
-src/lib/                     ai, speech (STT/TTS), voiceCommands (wake word + คำสั่งเสียง), audioMeter, presence (MediaPipe), mascotBus
+src/hooks/useMascotChat.ts   แชท + เสียง + สถานะ Real-time
+src/lib/                     nongLycheeAccess (DB Access File แยก & คลังออฟไลน์), fileParser, ai, speech, voiceCommands, audioMeter, presence, mascotBus
 src/pages/                   HomePage, KioskPage, DashboardPage
 ```
 
 ## ความปลอดภัย
 
-- RLS เปิดทุกตารางใน `nong_lychee`; **anon ไม่มีสิทธิ์ใน schema นี้** ผู้เยี่ยมชมเข้าถึงข้อมูลผ่าน Edge Function เท่านั้น; view `executive_top_topics` ใช้ `security_invoker = true`
-- แดชบอร์ด/รายงาน Gemini ต้องล็อกอิน **และอยู่ในตาราง `nong_lychee.admins`** (โปรเจกต์ใช้ร่วมกับเว็บโรงเรียน ผู้ใช้ที่ล็อกอินได้จึงไม่ใช่ผู้ดูแลน้องลิ้นจี่ทุกคน)
+- RLS เปิดทุกตารางใน `nong_lychee`; **anon ไม่มีสิทธิ์ใน schema นี้** ผู้เยี่ยมชมเข้าถึงข้อมูล/แพ็กออฟไลน์ผ่าน Edge Function เท่านั้น; view `executive_top_topics` ใช้ `security_invoker = true`
+- แดชบอร์ด/อัปโหลดเอกสาร/รายงาน Gemini ต้องล็อกอิน **และอยู่ในตาราง `nong_lychee.admins`** (โปรเจกต์ใช้ร่วมกับเว็บโรงเรียน ผู้ใช้ที่ล็อกอินได้จึงไม่ใช่ผู้ดูแลน้องลิ้นจี่ทุกคน)
 - `nong-lychee-line` ตรวจลายเซ็น HMAC-SHA256; `nong-lychee-sync` ตรวจ `x-sync-secret`
 - Prompt สั่งให้ไม่แต่งข้อมูลโรงเรียนนอกเหนือจากข้อมูลอ้างอิง และไม่ขอข้อมูลส่วนตัวจากเด็ก
 - `nong_lychee.chat_analytics` เก็บคำถามดิบ — แนะนำแจ้งผู้ใช้ไม่ให้พูด/พิมพ์ข้อมูลส่วนตัว (โหมดเสียงส่งเสียงไปที่บริการรับเสียงของเบราว์เซอร์ด้วย)

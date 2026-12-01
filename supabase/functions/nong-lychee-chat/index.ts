@@ -1,5 +1,6 @@
 // POST /functions/v1/nong-lychee-chat
 //  - { action: 'chat', question, mode, role, channel, history }  -> ผู้ใช้ทั่วไป (anon key)
+//  - { action: 'offline_pack' }                                  -> ดึงคลังความรู้สำหรับแคชไว้ใช้ออฟไลน์ (ไม่มีข้อมูลส่วนตัว)
 //  - { action: 'summary', days }                                 -> ต้องแนบ JWT ของผู้ใช้ที่ล็อกอินและอยู่ใน nong_lychee.admins เท่านั้น
 import {
   adminClient,
@@ -28,10 +29,33 @@ Deno.serve(async (req) => {
 
     if (body.action === 'summary') {
       const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-      // ผู้ใช้ในโปรเจกต์ Supabase ร่วมกับเว็บโรงเรียนมีหลายกลุ่ม จึงต้องอยู่ในตาราง nong_lychee.admins ด้วย
       if (!(await isAdminToken(db, token))) return jsonResponse({ error: 'unauthorized' }, 401);
       const days = Math.min(Math.max(Number(body.days) || 7, 1), 90);
       return jsonResponse({ summary: await summarize(db, days) });
+    }
+
+    if (body.action === 'offline_pack') {
+      const [{ data: chunks, error: e1 }, { data: docs, error: e2 }] = await Promise.all([
+        db
+          .from('knowledge')
+          .select('id, document_id, file_name, category, content, updated_at')
+          .order('updated_at', { ascending: false })
+          .limit(500),
+        db
+          .from('documents')
+          .select('id, source_type, file_name, category, summary, chunk_count, updated_at')
+          .eq('status', 'READY')
+          .order('updated_at', { ascending: false })
+          .limit(150),
+      ]);
+      if (e1) throw e1;
+      if (e2) throw e2;
+      return jsonResponse({
+        generated_at: new Date().toISOString(),
+        schema: 'nong_lychee',
+        items: chunks ?? [],
+        documents: docs ?? [],
+      });
     }
 
     const question = String(body.question ?? '').trim();
@@ -46,7 +70,7 @@ Deno.serve(async (req) => {
       history: Array.isArray(body.history)
         ? body.history
             .filter((m: any) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
-            .slice(-6)
+            .slice(-8)
         : [],
     };
     const out = await think(input, db);

@@ -9,6 +9,7 @@ export const NONG_LYCHEE_SCHEMA = 'nong_lychee';
 
 /** ชื่อ Edge Function ของน้องลิ้นจี่ (มี prefix กันชนกับ function อื่นในโปรเจกต์เดียวกัน) */
 export const FN_CHAT = 'nong-lychee-chat';
+export const FN_KNOWLEDGE = 'nong-lychee-knowledge';
 
 export const isSupabaseConfigured = Boolean(ENV.supabaseUrl && ENV.supabaseAnonKey);
 

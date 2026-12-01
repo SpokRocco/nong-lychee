@@ -22,7 +22,7 @@ export function ChatPanel({ chat }: { chat: Chat }) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [chat.messages.length, chat.busy, chat.interim]);
+  }, [chat.messages.length, chat.busy, chat.interim, chat.stage]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +86,9 @@ export function ChatPanel({ chat }: { chat: Chat }) {
         <div className="border-b border-lychee-100 bg-lychee-50/60 px-4 py-2 text-xs text-lychee-800" role="status" aria-live="polite">
           <p className="font-medium">
             {chat.busy
-              ? 'กำลังคิด…'
+              ? chat.stage === 'searching'
+                ? 'กำลังค้นหาข้อมูลโรงเรียน…'
+                : 'กำลังวิเคราะห์และตอบอย่างเป็นกันเอง…'
               : chat.speaking
                 ? 'น้องกำลังพูด (ไมค์ปิดชั่วคราวเพื่อกันเสียงสะท้อน)'
                 : chat.listening
@@ -105,11 +107,11 @@ export function ChatPanel({ chat }: { chat: Chat }) {
       <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
         {chat.messages.length === 0 && (
           <div className="rounded-2xl bg-lychee-50 p-4 text-sm text-lychee-900">
-            <p className="font-medium">สวัสดีค่ะ น้องลิ้นจี่ยินดีที่ได้รู้จักค่ะ 🍒</p>
+            <p className="font-medium">สวัสดีค่ะ น้องลิ้นจี่พร้อมชวนคุยและช่วยหาข้อมูลให้แล้วนะคะ 🍒</p>
             <p className="mt-1 text-lychee-900/75">
               {chat.mode === 'TUTOR'
-                ? 'โหมดติวเตอร์: ถามการบ้านหรือเรื่องที่อยากรู้ได้เลย น้องจะอธิบายทีละขั้นนะคะ'
-                : 'โหมดข้อมูลโรงเรียน: ถามเรื่องโรงเรียนบ้านหาดเค็ดและลิ้นจี่เมืองจังได้เลยค่ะ'}
+                ? 'โหมดติวเตอร์: ถามการบ้านหรือเรื่องที่อยากเรียนได้เลย น้องลิ้นจี่จะค่อยๆ อธิบายแบบเป็นกันเองนะคะ'
+                : 'โหมดข้อมูลโรงเรียน: ถามเรื่องโรงเรียนบ้านหาดเค็ด เอกสารที่อัปโหลด หรือชวนน้องคุยเล่นได้เลยค่ะ'}
             </p>
           </div>
         )}
@@ -125,7 +127,7 @@ export function ChatPanel({ chat }: { chat: Chat }) {
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-lychee-900/60">
                   {m.topic && <span className="rounded-full bg-white px-2 py-0.5">#{m.topic}</span>}
                   {m.emotion && <span>{EMOTION_LABEL[m.emotion]}</span>}
-                  {m.via === 'offline' && <span className="text-amber-700">โหมดออฟไลน์</span>}
+                  {m.via === 'offline' && <span className="text-amber-700">ข้อมูลในเครื่อง / ออฟไลน์</span>}
                   {m.sources && m.sources.length > 0 && <span>อ้างอิง: {[...new Set(m.sources)].slice(0, 2).join(', ')}</span>}
                 </div>
               )}
@@ -140,10 +142,13 @@ export function ChatPanel({ chat }: { chat: Chat }) {
           </div>
         )}
         {chat.busy && (
-          <div className="flex gap-1.5 px-2" aria-label="น้องลิ้นจี่กำลังคิด">
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="dot h-2 w-2 rounded-full bg-lychee-400" style={{ animationDelay: `${i * 0.15}s` }} />
-            ))}
+          <div className="flex items-center gap-2 px-2 text-xs text-lychee-700" aria-label="น้องลิ้นจี่กำลังคิด">
+            <div className="flex gap-1.5">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="dot h-2 w-2 rounded-full bg-lychee-400" style={{ animationDelay: `${i * 0.15}s` }} />
+              ))}
+            </div>
+            <span>{chat.stage === 'searching' ? 'กำลังค้นหาในคลังความรู้โรงเรียน…' : 'น้องลิ้นจี่กำลังคิดคำตอบ…'}</span>
           </div>
         )}
         <div ref={endRef} />
@@ -176,7 +181,7 @@ export function ChatPanel({ chat }: { chat: Chat }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={600}
-          placeholder={chat.mode === 'TUTOR' ? 'พิมพ์โจทย์หรือสิ่งที่อยากเรียน…' : 'พิมพ์คำถามเกี่ยวกับโรงเรียน…'}
+          placeholder={chat.mode === 'TUTOR' ? 'พิมพ์โจทย์หรือสิ่งที่อยากเรียน…' : 'ชวนน้องลิ้นจี่คุย หรือถามเรื่องโรงเรียน…'}
           className="min-w-0 flex-1 rounded-full border border-lychee-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-lychee-400 focus:ring-2 focus:ring-lychee-200"
           aria-label="พิมพ์ข้อความ"
         />

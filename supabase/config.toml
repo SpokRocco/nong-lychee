@@ -16,3 +16,7 @@ verify_jwt = false
 [functions.nong-lychee-line]
 # ป้องกันด้วยลายเซ็น x-line-signature ของ LINE
 verify_jwt = false
+
+[functions.nong-lychee-knowledge]
+# จัดการอัปโหลดเอกสารและเทรนความรู้ (ตรวจสิทธิ์ซ้ำกับ nong_lychee.admins)
+verify_jwt = true

@@ -40,6 +40,7 @@ export function useMascotChat({ channel, initialMode = 'SCHOOL_INFO', requireWak
   const [mode, setMode] = useState<Mode>(initialMode);
   const [role, setRole] = useState<UserRole>('ทั่วไป');
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<'searching' | 'analyzing' | ''>('');
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState('');
   const [speaking, setSpeaking] = useState(false);
@@ -64,6 +65,7 @@ export function useMascotChat({ channel, initialMode = 'SCHOOL_INFO', requireWak
   const hold = useRef(false);
   const holdSince = useRef(0);
   const relistenTimer = useRef<ReturnType<typeof setTimeout>>();
+  const streamTimer = useRef<ReturnType<typeof setInterval>>();
   const startMicRef = useRef<((after?: () => void) => Promise<void>) | null>(null);
   const handleHeardRef = useRef<(heard: string, after?: () => void) => void>(() => {});
   const lastError = useRef('');
@@ -158,9 +160,12 @@ export function useMascotChat({ channel, initialMode = 'SCHOOL_INFO', requireWak
   }, [sleep, stopListening]);
 
   const clear = useCallback(() => {
+    clearInterval(streamTimer.current);
+    streamTimer.current = undefined;
     stopSpeaking();
     stopListening(true);
     idleSoon();
+    setStage('');
     setMessages([]);
   }, [idleSoon, stopListening]);
 
@@ -247,32 +252,58 @@ export function useMascotChat({ channel, initialMode = 'SCHOOL_INFO', requireWak
         if (voiceOnRef.current) relisten();
         return;
       }
+      clearInterval(streamTimer.current);
+      streamTimer.current = undefined;
       stopSpeaking();
       stopListening();
       setNotice('');
       const history: ChatTurn[] = live.current.messages
         .filter((m) => !m.kind)
-        .slice(-6)
+        .slice(-8)
         .map((m) => ({ role: m.role, text: m.text }));
       setMessages((m) => [...m, { id: seq++, role: 'user', text: q }]);
       setBusy(true);
+      setStage('searching');
       setActivity('thinking');
       setEmotion('THINKING');
       try {
-        const r = await askMascot({ question: q, mode: live.current.mode, role: live.current.role, channel, history });
+        const r = await askMascot({
+          question: q,
+          mode: live.current.mode,
+          role: live.current.role,
+          channel,
+          history,
+          onStage: (s) => setStage(s),
+        });
+        const msgId = seq++;
+        const fullText = r.answer;
+        const firstSlice = fullText.slice(0, 12);
         setMessages((m) => [
           ...m,
           {
-            id: seq++,
+            id: msgId,
             role: 'assistant',
-            text: r.answer,
+            text: firstSlice,
             emotion: r.emotion,
             topic: r.topic_tag,
             via: r.via,
             sources: r.sources.map((s) => s.file_name),
           },
         ]);
-        say(r.answer, r.emotion, after);
+        // แสดงข้อความแบบไล่สตรีม Real-time ควบคู่กับการพูด
+        let cursor = firstSlice.length;
+        if (cursor < fullText.length) {
+          streamTimer.current = setInterval(() => {
+            cursor = Math.min(fullText.length, cursor + 10);
+            const slice = fullText.slice(0, cursor);
+            setMessages((m) => m.map((item) => (item.id === msgId ? { ...item, text: slice } : item)));
+            if (cursor >= fullText.length) {
+              clearInterval(streamTimer.current);
+              streamTimer.current = undefined;
+            }
+          }, 30);
+        }
+        say(fullText, r.emotion, after);
       } catch (e) {
         console.error(e);
         const msg = 'ขออภัยค่ะ น้องลิ้นจี่ขัดข้องชั่วคราว ลองถามใหม่อีกครั้งนะคะ';
@@ -280,6 +311,7 @@ export function useMascotChat({ channel, initialMode = 'SCHOOL_INFO', requireWak
         say(msg, 'SAD', after);
       } finally {
         setBusy(false);
+        setStage('');
       }
     },
     [channel, relisten, say, stopListening],
@@ -452,6 +484,7 @@ export function useMascotChat({ channel, initialMode = 'SCHOOL_INFO', requireWak
       voiceOnRef.current = false;
       clearTimeout(relistenTimer.current);
       clearTimeout(awakeTimer.current);
+      clearInterval(streamTimer.current);
       stopSpeaking();
       stopListenRef.current?.(true);
       meter.current.stop();
@@ -462,7 +495,7 @@ export function useMascotChat({ channel, initialMode = 'SCHOOL_INFO', requireWak
   );
 
   return {
-    messages, mode, setMode, role, setRole, busy, listening, interim, speaking, ttsOn, notice,
+    messages, mode, setMode, role, setRole, busy, stage, listening, interim, speaking, ttsOn, notice,
     voiceMode, awake, standby, voiceSupported: isSTTSupported(),
     ask, say, startMic, stopListening, toggleMic, toggleTts, clear, setNotice,
     enableVoice, toggleVoice, disableVoice, wake, sleep,
